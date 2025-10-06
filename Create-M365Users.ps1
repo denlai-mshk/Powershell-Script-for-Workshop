@@ -1,7 +1,8 @@
 # M365 User Creation Script
-# This script connects to Microsoft 365 and creates a configurable number of users
-# Fully customizable: username prefix, first name, last name, starting suffix, and user count
-# Example: Create student001@domain.com with display name "John001 Smith"
+# This script connects to Microsoft 365 and creates a configurable number of users with custom group assignment
+# Usernames are created as firstnamelastname000@domain.com format
+# Example: FirstName "John" + LastName "Smith" creates johnsmith001@domain.com with display name "John001 Smith"
+# Users are automatically added to a specified group (default: workshop_01)
 # Uses interactive authentication - you'll be prompted to sign in with admin credentials
 
 param(
@@ -21,17 +22,17 @@ param(
     [ValidateRange(1, 100)]
     [int]$NumberOfUsers = 10,
     
-    [Parameter(Mandatory=$false, HelpMessage="Username prefix (e.g., 'player' for player001@domain.com)")]
-    [ValidateNotNullOrEmpty()]
-    [string]$UsernamePrefix = "player",
-    
     [Parameter(Mandatory=$false, HelpMessage="First name prefix (e.g., 'John' for John001)")]
     [ValidateNotNullOrEmpty()]
-    [string]$FirstNamePrefix = "name",
+    [string]$FirstNamePrefix = "John",
     
     [Parameter(Mandatory=$false, HelpMessage="Last name for all users (e.g., 'Smith')")]
     [ValidateNotNullOrEmpty()]
-    [string]$LastName = "player"
+    [string]$LastName = "player",
+    
+    [Parameter(Mandatory=$false, HelpMessage="Group name for organizing users (e.g., 'workshop_01', 'training_group')")]
+    [ValidateNotNullOrEmpty()]
+    [string]$GroupName = "workshop_01"
 )
 
 # Validate input parameters
@@ -42,8 +43,10 @@ if ([string]::IsNullOrEmpty($TenantDomain)) {
 
 # Calculate the ending suffix for display
 $endingSuffix = $StartingSuffix + $NumberOfUsers - 1
-Write-Host "Will create users from $UsernamePrefix$($StartingSuffix.ToString('000')) to $UsernamePrefix$($endingSuffix.ToString('000'))" -ForegroundColor Cyan
+$usernameFormat = ($FirstNamePrefix + $LastName).ToLower()
+Write-Host "Will create users from $usernameFormat$($StartingSuffix.ToString('000'))@domain to $usernameFormat$($endingSuffix.ToString('000'))@domain" -ForegroundColor Cyan
 Write-Host "Display names will be: $FirstNamePrefix### $LastName" -ForegroundColor Cyan
+Write-Host "Group: $GroupName" -ForegroundColor Cyan
 
 # Function to check if required modules are installed
 function Install-RequiredModules {
@@ -121,9 +124,9 @@ function Connect-ToMicrosoftGraph {
     }
 }
 
-# Function to create or get the workshop group
+# Function to create or get the group
 function Get-OrCreateWorkshopGroup {
-    param([string]$GroupName = "workshop_01")
+    param([string]$GroupName)
     
     Write-Host "Checking for group: $GroupName" -ForegroundColor Yellow
     
@@ -136,11 +139,17 @@ function Get-OrCreateWorkshopGroup {
             return $group
         }
         else {
-            Write-Host "Creating new group: $GroupName" -ForegroundColor Yellow
+            Write-Host "Creating new Security group: $GroupName" -ForegroundColor Yellow
             
-            # Create the group using individual parameters
-            $newGroup = New-MgGroup -DisplayName $GroupName -Description "Workshop group for training users" -MailEnabled:$false -SecurityEnabled:$true -MailNickname ($GroupName.Replace("_", "").Replace("-", ""))
-            Write-Host "Successfully created group '$GroupName' with ID: $($newGroup.Id)" -ForegroundColor Green
+            # Create Security Group (more reliable for user management and visibility)
+            $mailNickname = ($GroupName -replace '[^a-zA-Z0-9]', '').ToLower()
+            if ($mailNickname.Length -gt 64) {
+                $mailNickname = $mailNickname.Substring(0, 64)
+            }
+            
+            $newGroup = New-MgGroup -DisplayName $GroupName -Description "Workshop security group for training users" -MailEnabled:$false -SecurityEnabled:$true -MailNickname $mailNickname
+            Write-Host "Successfully created Security group '$GroupName' with ID: $($newGroup.Id)" -ForegroundColor Green
+            Write-Host "Location: M365 Admin Center > Teams & groups > Active teams & groups > Security groups tab" -ForegroundColor Cyan
             return $newGroup
         }
     }
@@ -175,7 +184,8 @@ function Create-WorkshopUsers {
     for ($i = 0; $i -lt $NumberOfUsers; $i++) {
         $currentSuffix = $StartingSuffix + $i
         $userNumber = $currentSuffix.ToString("000")
-        $userPrincipalName = "$UsernamePrefix$userNumber@$domain"
+        $usernameBase = ($FirstNamePrefix + $LastName).ToLower()
+        $userPrincipalName = "$usernameBase$userNumber@$domain"
         $displayName = "$FirstNamePrefix$userNumber $LastName"
         $firstName = "$FirstNamePrefix$userNumber"
         $lastName = $LastName
@@ -198,20 +208,37 @@ function Create-WorkshopUsers {
                 ForceChangePasswordNextSignIn = $true
             }
             
-            $newUser = New-MgUser -UserPrincipalName $userPrincipalName -DisplayName $displayName -GivenName $firstName -Surname $lastName -MailNickname "$UsernamePrefix$userNumber" -AccountEnabled:$true -PasswordProfile $passwordProfile -UsageLocation "US"
+            $newUser = New-MgUser -UserPrincipalName $userPrincipalName -DisplayName $displayName -GivenName $firstName -Surname $lastName -MailNickname "$usernameBase$userNumber" -AccountEnabled:$true -PasswordProfile $passwordProfile -UsageLocation "US"
             Write-Host "Successfully created user: $($newUser.UserPrincipalName)" -ForegroundColor Green
             
             # Add user to workshop group
             if ($WorkshopGroup) {
                 try {
+                    Write-Host "Adding user $($newUser.UserPrincipalName) to Security group $($WorkshopGroup.DisplayName)..." -ForegroundColor Yellow
+                    
+                    # Wait for user provisioning to complete
+                    Start-Sleep -Seconds 3
+                    
+                    # Use the most reliable method for Security Groups
                     $membershipParams = @{
                         "@odata.id" = "https://graph.microsoft.com/v1.0/directoryObjects/$($newUser.Id)"
                     }
                     New-MgGroupMember -GroupId $WorkshopGroup.Id -BodyParameter $membershipParams
-                    Write-Host "Added $($newUser.UserPrincipalName) to group $($WorkshopGroup.DisplayName)" -ForegroundColor Green
+                    
+                    Write-Host "✓ Successfully added $($newUser.UserPrincipalName) to group" -ForegroundColor Green
+                    
+                    # Immediate verification
+                    Start-Sleep -Seconds 2
+                    $memberCheck = Get-MgGroupMember -GroupId $WorkshopGroup.Id | Where-Object { $_.Id -eq $newUser.Id }
+                    if ($memberCheck) {
+                        Write-Host "✓ Membership confirmed for $($newUser.UserPrincipalName)" -ForegroundColor Green
+                    } else {
+                        Write-Warning "⚠ Membership added but not yet visible in API - normal for new users"
+                    }
                 }
                 catch {
-                    Write-Warning "Failed to add user $($newUser.UserPrincipalName) to group. Error: $_"
+                    Write-Error "❌ Failed to add user $($newUser.UserPrincipalName) to group. Error: $_"
+                    Write-Host "This user will need to be manually added to the group." -ForegroundColor Yellow
                 }
             }
             
@@ -238,6 +265,33 @@ function Generate-UserReport {
     Write-Host "`nGroup Information:" -ForegroundColor Yellow
     Write-Host "Group Name: $($Group.DisplayName)"
     Write-Host "Group ID: $($Group.Id)"
+    $groupType = if ($Group.GroupTypes -contains "Unified") { "M365 Group (Unified Group)" } else { "Security Group" }
+    Write-Host "Group Type: $groupType"
+    
+    # Verify group membership
+    Write-Host "`nVerifying Group Membership:" -ForegroundColor Yellow
+    try {
+        $groupMembers = Get-MgGroupMember -GroupId $Group.Id -All
+        Write-Host "Total members found in group: $($groupMembers.Count)" -ForegroundColor Cyan
+        
+        if ($groupMembers.Count -gt 0) {
+            Write-Host "Group Members:" -ForegroundColor Green
+            foreach ($member in $groupMembers) {
+                $memberDetails = Get-MgUser -UserId $member.Id -ErrorAction SilentlyContinue
+                if ($memberDetails) {
+                    Write-Host "  ✓ $($memberDetails.DisplayName) ($($memberDetails.UserPrincipalName))" -ForegroundColor White
+                }
+            }
+        } else {
+            Write-Warning "⚠ No members found in the group. This may indicate:"
+            Write-Host "  1. Membership synchronization is still in progress (can take 5-15 minutes)" -ForegroundColor Yellow
+            Write-Host "  2. Permission issues during member addition" -ForegroundColor Yellow
+            Write-Host "  3. Group type compatibility issues" -ForegroundColor Yellow
+        }
+    }
+    catch {
+        Write-Warning "Failed to retrieve group members: $_"
+    }
     
     Write-Host "`nCreated Users:" -ForegroundColor Yellow
     Write-Host "Total Users: $($Users.Count)"
@@ -265,9 +319,10 @@ try {
     Write-Host "Default Password: $DefaultPassword" -ForegroundColor White
     Write-Host "Starting Suffix: $StartingSuffix" -ForegroundColor White
     Write-Host "Number of Users: $NumberOfUsers" -ForegroundColor White
-    Write-Host "Username Prefix: $UsernamePrefix" -ForegroundColor White
     Write-Host "First Name Prefix: $FirstNamePrefix" -ForegroundColor White
     Write-Host "Last Name: $LastName" -ForegroundColor White
+    Write-Host "Group Name: $GroupName" -ForegroundColor White
+    Write-Host "Username Format: $(($FirstNamePrefix + $LastName).ToLower())###@domain" -ForegroundColor White
     
     # Install required modules
     Install-RequiredModules
@@ -275,8 +330,8 @@ try {
     # Connect to Microsoft Graph
     Connect-ToMicrosoftGraph -TenantDomain $TenantDomain
     
-    # Create or get workshop group
-    $workshopGroup = Get-OrCreateWorkshopGroup
+    # Create or get group
+    $workshopGroup = Get-OrCreateWorkshopGroup -GroupName $GroupName
     
     # Create users
     $createdUsers = Create-WorkshopUsers -DefaultPassword $DefaultPassword -WorkshopGroup $workshopGroup
@@ -303,9 +358,16 @@ Write-Host "`n" + "-"*80 -ForegroundColor Gray
 Write-Host "SCRIPT USAGE:" -ForegroundColor Gray
 Write-Host ".\Create-M365Users.ps1 -TenantDomain 'yourdomain.onmicrosoft.com'" -ForegroundColor Gray
 Write-Host ".\Create-M365Users.ps1 -TenantDomain 'yourdomain.onmicrosoft.com' -StartingSuffix 20 -NumberOfUsers 5" -ForegroundColor Gray
-Write-Host ".\Create-M365Users.ps1 -TenantDomain 'yourdomain.onmicrosoft.com' -UsernamePrefix 'student' -FirstNamePrefix 'John' -LastName 'Smith'" -ForegroundColor Gray
-Write-Host ".\Create-M365Users.ps1 -TenantDomain 'yourcompany.com' -NumberOfUsers 15 -UsernamePrefix 'employee' -FirstNamePrefix 'User' -LastName 'Test'" -ForegroundColor Gray
+Write-Host ".\Create-M365Users.ps1 -TenantDomain 'yourdomain.onmicrosoft.com' -FirstNamePrefix 'John' -LastName 'Smith' -GroupName 'students_2024'" -ForegroundColor Gray
+Write-Host ".\Create-M365Users.ps1 -TenantDomain 'yourcompany.com' -NumberOfUsers 15 -FirstNamePrefix 'User' -LastName 'Test' -GroupName 'training_batch1'" -ForegroundColor Gray
 Write-Host ".\Create-M365Users.ps1 -TenantDomain 'yourdomain.onmicrosoft.com' -DefaultPassword 'CustomPassword123!' -StartingSuffix 100" -ForegroundColor Gray
+Write-Host "" -ForegroundColor Gray
+Write-Host "PARAMETER EXAMPLES:" -ForegroundColor Gray
+Write-Host "• -FirstNamePrefix 'John' -LastName 'Smith' creates johnsmith001@domain.com" -ForegroundColor Gray
+Write-Host "• Display name will be 'John001 Smith'" -ForegroundColor Gray
+Write-Host "• -GroupName 'students_2024' creates/uses group named 'students_2024'" -ForegroundColor Gray
+Write-Host "• -StartingSuffix 10 starts numbering from 010" -ForegroundColor Gray
+Write-Host "• -NumberOfUsers 5 creates exactly 5 users" -ForegroundColor Gray
 Write-Host "" -ForegroundColor Gray
 Write-Host "NOTE: You will be prompted to authenticate interactively with admin credentials." -ForegroundColor Gray
 Write-Host "Ensure you have User.ReadWrite.All, Group.ReadWrite.All, and Directory.ReadWrite.All permissions." -ForegroundColor Gray
