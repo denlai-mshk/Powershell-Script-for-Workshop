@@ -139,17 +139,17 @@ function Get-OrCreateWorkshopGroup {
             return $group
         }
         else {
-            Write-Host "Creating new Security group: $GroupName" -ForegroundColor Yellow
+            Write-Host "Creating new M365 group: $GroupName" -ForegroundColor Yellow
             
-            # Create Security Group (more reliable for user management and visibility)
+            # Create M365 Group (Unified Group) - supports Teams, SharePoint, and Outlook
             $mailNickname = ($GroupName -replace '[^a-zA-Z0-9]', '').ToLower()
             if ($mailNickname.Length -gt 64) {
                 $mailNickname = $mailNickname.Substring(0, 64)
             }
             
-            $newGroup = New-MgGroup -DisplayName $GroupName -Description "Workshop security group for training users" -MailEnabled:$false -SecurityEnabled:$true -MailNickname $mailNickname
-            Write-Host "Successfully created Security group '$GroupName' with ID: $($newGroup.Id)" -ForegroundColor Green
-            Write-Host "Location: M365 Admin Center > Teams & groups > Active teams & groups > Security groups tab" -ForegroundColor Cyan
+            $newGroup = New-MgGroup -DisplayName $GroupName -Description "Workshop M365 group for training users" -MailEnabled:$true -SecurityEnabled:$false -MailNickname $mailNickname -GroupTypes @("Unified")
+            Write-Host "Successfully created M365 group '$GroupName' with ID: $($newGroup.Id)" -ForegroundColor Green
+            Write-Host "Location: M365 Admin Center > Teams & groups > Active teams & groups > M365 groups tab" -ForegroundColor Cyan
             return $newGroup
         }
     }
@@ -214,18 +214,18 @@ function Create-WorkshopUsers {
             # Add user to workshop group
             if ($WorkshopGroup) {
                 try {
-                    Write-Host "Adding user $($newUser.UserPrincipalName) to Security group $($WorkshopGroup.DisplayName)..." -ForegroundColor Yellow
+                    Write-Host "Adding user $($newUser.UserPrincipalName) to M365 group $($WorkshopGroup.DisplayName)..." -ForegroundColor Yellow
                     
                     # Wait for user provisioning to complete
                     Start-Sleep -Seconds 3
                     
-                    # Use the most reliable method for Security Groups
+                    # Use the most reliable method for M365 Groups (Unified Groups)
                     $membershipParams = @{
                         "@odata.id" = "https://graph.microsoft.com/v1.0/directoryObjects/$($newUser.Id)"
                     }
                     New-MgGroupMember -GroupId $WorkshopGroup.Id -BodyParameter $membershipParams
                     
-                    Write-Host "✓ Successfully added $($newUser.UserPrincipalName) to group" -ForegroundColor Green
+                    Write-Host "✓ Successfully added $($newUser.UserPrincipalName) to M365 group" -ForegroundColor Green
                     
                     # Immediate verification
                     Start-Sleep -Seconds 2
@@ -237,7 +237,7 @@ function Create-WorkshopUsers {
                     }
                 }
                 catch {
-                    Write-Error "❌ Failed to add user $($newUser.UserPrincipalName) to group. Error: $_"
+                    Write-Error "❌ Failed to add user $($newUser.UserPrincipalName) to M365 group. Error: $_"
                     Write-Host "This user will need to be manually added to the group." -ForegroundColor Yellow
                 }
             }
@@ -267,6 +267,7 @@ function Generate-UserReport {
     Write-Host "Group ID: $($Group.Id)"
     $groupType = if ($Group.GroupTypes -contains "Unified") { "M365 Group (Unified Group)" } else { "Security Group" }
     Write-Host "Group Type: $groupType"
+    Write-Host "Email Address: $($Group.Mail)" -ForegroundColor Cyan
     
     # Verify group membership
     Write-Host "`nVerifying Group Membership:" -ForegroundColor Yellow
@@ -283,10 +284,10 @@ function Generate-UserReport {
                 }
             }
         } else {
-            Write-Warning "⚠ No members found in the group. This may indicate:"
-            Write-Host "  1. Membership synchronization is still in progress (can take 5-15 minutes)" -ForegroundColor Yellow
+            Write-Warning "⚠ No members found in the M365 group. This may indicate:"
+            Write-Host "  1. Membership synchronization is still in progress (can take 5-15 minutes for M365 groups)" -ForegroundColor Yellow
             Write-Host "  2. Permission issues during member addition" -ForegroundColor Yellow
-            Write-Host "  3. Group type compatibility issues" -ForegroundColor Yellow
+            Write-Host "  3. Group provisioning is still completing (normal for new M365 groups)" -ForegroundColor Yellow
         }
     }
     catch {
@@ -308,6 +309,8 @@ function Generate-UserReport {
     Write-Host "2. Verify users can access their accounts"
     Write-Host "3. Configure any additional permissions as needed"
     Write-Host "4. Share login credentials securely with workshop participants"
+    Write-Host "5. M365 group provides access to shared mailbox, SharePoint site, and can be Teams-enabled"
+    Write-Host "6. Find the group in M365 Admin Center > Teams & groups > Active teams & groups > M365 groups tab"
     
     Write-Host "`n" + "="*80 -ForegroundColor Cyan
 }

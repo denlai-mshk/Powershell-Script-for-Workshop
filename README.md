@@ -7,19 +7,19 @@ A PowerShell script that connects to Microsoft 365 and creates bulk users with i
 - ✅ **Intuitive Naming Convention**: Usernames created as firstnamelastname000@domain.com
 - ✅ **Flexible User Numbering**: Start from any number and create any quantity of users
 - ✅ **Interactive Authentication**: Secure login with admin credentials
-- ✅ **Flexible Group Management**: Creates and assigns users to a customizable Security group for reliable user organization
+- ✅ **Flexible Group Management**: Creates and assigns users to a customizable M365 group for reliable user organization
 - ✅ **Duplicate Prevention**: Skips existing users to allow safe re-running
 - ✅ **Comprehensive Reporting**: Detailed summary of created users and next steps
 - ✅ **Password Management**: Sets temporary passwords with forced change on first login
 
 ## Where to Find Your Groups
 
-After running the script, you can find the created Security groups in:
+After running the script, you can find the created M365 groups in:
 
 **M365 Admin Center:**
 1. Go to **Teams & groups**
 2. Click **Active teams & groups** 
-3. Select the **Security groups** tab
+3. Select the **M365 groups** tab
 4. Look for your group name (e.g., "workshop_01")
 
 **Azure AD/Entra ID Admin Center:**
@@ -50,7 +50,7 @@ The script will automatically install these modules if missing:
 | `NumberOfUsers` | Integer | 10 | ❌ No | Number of users to create (1-100) |
 | `FirstNamePrefix` | String | "John" | ❌ No | First name prefix for display names and username creation |
 | `LastName` | String | "player" | ❌ No | Last name/surname for all users and username creation |
-| `GroupName` | String | "workshop_01" | ❌ No | Security group name for organizing users |
+| `GroupName` | String | "workshop_01" | ❌ No | M365 group name for organizing users |
 
 ## Usage Examples
 
@@ -102,7 +102,7 @@ Set a custom temporary password:
 2. **Installs Dependencies**: Automatically installs required PowerShell modules
 3. **Authenticates**: Prompts for interactive login with admin credentials
 4. **Verifies Tenant**: Confirms connection to the correct Microsoft 365 tenant
-5. **Creates Group**: Creates or finds the specified security group (default: "workshop_01")
+5. **Creates Group**: Creates or finds the specified M365 group (default: "workshop_01")
 6. **Creates Users**: Generates users with the specified naming convention
 7. **Sets Passwords**: Assigns temporary passwords with forced change on first login
 8. **Assigns Groups**: Adds all users to the specified group
