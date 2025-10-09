@@ -1,0 +1,288 @@
+{
+  "$schema": "http://schema.management.azure.com/schemas/2015-01-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "location": {
+      "type": "string",
+      "defaultValue": ""
+    },
+    "networkInterfaceName": {
+      "type": "string"
+    },
+    "enableAcceleratedNetworking": {
+      "type": "bool",
+      "defaultValue": false
+    },
+    "networkSecurityGroupName": {
+      "type": "string",
+      "defaultValue": ""
+    },
+    "subnetName": {
+      "type": "string",
+      "defaultValue": ""
+    },
+    "virtualNetworkId": {
+      "type": "string",
+      "defaultValue": ""
+    },
+    "publicIpAddressName": {
+      "type": "string"
+    },
+    "publicIpAddressType": {
+      "type": "string",
+      "defaultValue": "Static"
+    },
+    "publicIpAddressSku": {
+      "type": "string",
+      "defaultValue": "Standard"
+    },
+    "pipDeleteOption": {
+      "type": "string",
+      "defaultValue": "Delete"
+    },
+    "virtualMachineName": {
+      "type": "string"
+    },
+    "osDiskType": {
+      "type": "string",
+      "defaultValue": "Premium_LRS"
+    },
+    "osDiskDeleteOption": {
+      "type": "string",
+      "defaultValue": "Delete"
+    },
+    "virtualMachineSize": {
+      "type": "string",
+      "defaultValue": ""
+    },
+    "nicDeleteOption": {
+      "type": "string",
+      "defaultValue": "Delete"
+    },
+    "hibernationEnabled": {
+      "type": "bool",
+      "defaultValue": false
+    },
+    "imageResourceId": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Resource ID of the custom managed image"
+      }
+    },
+    "patchMode": {
+      "type": "string",
+      "defaultValue": "AutomaticByOS"
+    },
+    "enablePeriodicAssessment": {
+      "type": "string",
+      "defaultValue": "ImageDefault"
+    },
+    "enableHotpatching": {
+      "type": "bool",
+      "defaultValue": false
+    },
+    "securityType": {
+      "type": "string",
+      "defaultValue": "Standard"
+    },
+    "secureBoot": {
+      "type": "bool",
+      "defaultValue": true
+    },
+    "vTPM": {
+      "type": "bool",
+      "defaultValue": true
+    },
+    "virtualMachineZone": {
+      "type": "string",
+      "defaultValue": "1"
+    },
+    "autoShutdownStatus": {
+      "type": "string",
+      "defaultValue": "Enabled"
+    },
+    "autoShutdownTime": {
+      "type": "string",
+      "defaultValue": "19:00"
+    },
+    "autoShutdownTimeZone": {
+      "type": "string",
+      "defaultValue": "China Standard Time"
+    },
+    "autoShutdownNotificationStatus": {
+      "type": "string",
+      "defaultValue": "Disabled"
+    },
+    "autoShutdownNotificationLocale": {
+      "type": "string",
+      "defaultValue": "en"
+    },
+    "adminUsername": {
+      "defaultValue": "",
+      "metadata": {
+        "description": "Administrator username for the VM"
+      },
+      "type": "string"
+    },
+    "adminPassword": {
+      "defaultValue": "",
+      "metadata": {
+        "description": "Administrator password for the VM"
+      },
+      "type": "securestring"
+    }
+  },
+  "variables": {
+    "nsgId": "[resourceId('Microsoft.Network/networkSecurityGroups', parameters('networkSecurityGroupName'))]",
+    "vnetId": "[parameters('virtualNetworkId')]",
+    "vnetName": "[last(split(variables('vnetId'), '/'))]",
+    "subnetRef": "[concat(variables('vnetId'), '/subnets/', parameters('subnetName'))]"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Network/networkInterfaces",
+      "apiVersion": "2022-11-01",
+      "name": "[parameters('networkInterfaceName')]",
+      "location": "[parameters('location')]",
+      "dependsOn": [
+        "[concat('Microsoft.Network/publicIpAddresses/', parameters('publicIpAddressName'))]"
+      ],
+      "properties": {
+        "ipConfigurations": [
+          {
+            "name": "ipconfig1",
+            "properties": {
+              "subnet": {
+                "id": "[variables('subnetRef')]"
+              },
+              "privateIPAllocationMethod": "Dynamic",
+              "publicIpAddress": {
+                "id": "[resourceId(resourceGroup().name, 'Microsoft.Network/publicIpAddresses', parameters('publicIpAddressName'))]",
+                "properties": {
+                  "deleteOption": "[parameters('pipDeleteOption')]"
+                }
+              }
+            }
+          }
+        ],
+        "enableAcceleratedNetworking": "[parameters('enableAcceleratedNetworking')]",
+        "networkSecurityGroup": {
+          "id": "[variables('nsgId')]"
+        }
+      }
+    },
+    {
+      "type": "Microsoft.Network/publicIpAddresses",
+      "apiVersion": "2023-06-01",
+      "name": "[parameters('publicIpAddressName')]",
+      "location": "[parameters('location')]",
+      "sku": {
+        "name": "[parameters('publicIpAddressSku')]"
+      },
+      "zones": [
+        "[parameters('virtualMachineZone')]"
+      ],
+      "properties": {
+        "publicIpAllocationMethod": "[parameters('publicIpAddressType')]"
+      }
+    },
+    {
+      "type": "Microsoft.Compute/virtualMachines",
+      "apiVersion": "2024-03-01",
+      "name": "[parameters('virtualMachineName')]",
+      "location": "[parameters('location')]",
+      "dependsOn": [
+        "[concat('Microsoft.Network/networkInterfaces/', parameters('networkInterfaceName'))]"
+      ],
+      "zones": [
+        "[parameters('virtualMachineZone')]"
+      ],
+      "identity": {
+        "type": "systemAssigned"
+      },
+      "properties": {
+        "hardwareProfile": {
+          "vmSize": "[parameters('virtualMachineSize')]"
+        },
+        "storageProfile": {
+          "osDisk": {
+            "createOption": "fromImage",
+            "managedDisk": {
+              "storageAccountType": "[parameters('osDiskType')]"
+            },
+            "deleteOption": "[parameters('osDiskDeleteOption')]"
+          },
+          "imageReference": {
+            "id": "[parameters('imageResourceId')]"
+          }
+        },
+        "osProfile": {
+          "computerName": "[parameters('virtualMachineName')]",
+          "adminUsername": "[parameters('adminUsername')]",
+          "adminPassword": "[parameters('adminPassword')]",
+          "windowsConfiguration": {
+            "provisionVMAgent": true,
+            "enableAutomaticUpdates": true
+          }
+        },
+        "networkProfile": {
+          "networkInterfaces": [
+            {
+              "id": "[resourceId('Microsoft.Network/networkInterfaces', parameters('networkInterfaceName'))]",
+              "properties": {
+                "deleteOption": "[parameters('nicDeleteOption')]"
+              }
+            }
+          ]
+        },
+        "additionalCapabilities": {
+          "hibernationEnabled": "[parameters('hibernationEnabled')]"
+        },
+        "licenseType": "Windows_Client",
+        "diagnosticsProfile": {
+          "bootDiagnostics": {
+            "enabled": true
+          }
+        }
+      }
+    },
+    {
+      "type": "Microsoft.DevTestLab/schedules",
+      "apiVersion": "2018-09-15",
+      "name": "[concat('shutdown-computevm-', parameters('virtualMachineName'))]",
+      "location": "[parameters('location')]",
+      "dependsOn": [
+        "[concat('Microsoft.Compute/virtualMachines/', parameters('virtualMachineName'))]"
+      ],
+      "properties": {
+        "status": "[parameters('autoShutdownStatus')]",
+        "taskType": "ComputeVmShutdownTask",
+        "dailyRecurrence": {
+          "time": "[parameters('autoShutdownTime')]"
+        },
+        "timeZoneId": "[parameters('autoShutdownTimeZone')]",
+        "targetResourceId": "[resourceId('Microsoft.Compute/virtualMachines', parameters('virtualMachineName'))]",
+        "notificationSettings": {
+          "status": "[parameters('autoShutdownNotificationStatus')]",
+          "notificationLocale": "[parameters('autoShutdownNotificationLocale')]",
+          "timeInMinutes": "30"
+        }
+      }
+    }
+  ],
+  "outputs": {
+    "virtualMachineName": {
+      "type": "string",
+      "value": "[parameters('virtualMachineName')]"
+    },
+    "publicIpAddress": {
+      "type": "string",
+      "value": "[reference(parameters('publicIpAddressName')).ipAddress]"
+    },
+    "imageResourceId": {
+      "type": "string",
+      "value": "[parameters('imageResourceId')]"
+    }
+  }
+}

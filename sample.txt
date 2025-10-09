@@ -1,5 +1,0 @@
-# Create 5 students starting from 010
-.\Create-M365Users.ps1 -TenantDomain "yourcompany.onmicrosoft.com" -DefaultPassword "TempPass123!" -StartingSuffix "010" -NumberOfUsers 5 -FirstNamePrefix "john" -LastName "smith" -GroupName "students_2024"
-
-# Create workshop participants
-.\Create-M365Users.ps1 -TenantDomain "yourcompany.onmicrosoft.com" -DefaultPassword "Workshop2024!" -StartingSuffix "001" -NumberOfUsers 10 -FirstNamePrefix "participant" -LastName "demo" -GroupName "workshop_october_2024"

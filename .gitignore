@@ -1,0 +1,8 @@
+deployment/*
+!deployment/batch-vm-image-template.json
+m365-user-credentials.csv
+resources.cfg
+
+# RBAC assignment output files
+rbac-assignments-*.csv
+rbac-assignments.log
