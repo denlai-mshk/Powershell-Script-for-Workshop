@@ -28,12 +28,12 @@ param(
     [ValidateNotNullOrEmpty()]
     [string]$GroupName = "workshop_01",
     
-    [Parameter(Mandatory=$false, HelpMessage="Length of generated passwords (default: 12)")]
+    [Parameter(Mandatory=$false, HelpMessage="Length of generated passwords (default: 16)")]
     [ValidateRange(8, 32)]
-    [int]$PasswordLength = 12,
+    [int]$PasswordLength = 16,
     
     [Parameter(Mandatory=$false, HelpMessage="Generate complex passwords with special characters")]
-    [switch]$UseComplexPasswords,
+    [switch]$UseComplexPasswords = $true,
     
     [Parameter(Mandatory=$false, HelpMessage="CSV file path to save user credentials")]
     [string]$CredentialsCSVPath = "m365-user-credentials.csv",

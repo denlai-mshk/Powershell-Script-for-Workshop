@@ -192,6 +192,8 @@ Before starting the workshop setup, you need to create the following Azure resou
 - **Virtual Network**: VNet with appropriate subnets for VM deployment
 - **Network Security Group**: NSG allowing RDP access (port 3389)
 - **Custom Managed Image**: Windows VM image with workshop software and `vmadmin` local account
+  - 📖 **See [CREATE_VM_IMAGE.md](CREATE_VM_IMAGE.md) for detailed instructions on creating VM images**
+  - **Recommendation**: Use specialized images to preserve all user profile settings (VS Code extensions, Python installations, environment variables, desktop settings, etc.)
 - **Storage Account**: For boot diagnostics and potential file storage
 - **AI Foundry Account**: Azure AI services account for workshop activities
 - **AI Search Service**: Azure Cognitive Search service for workshop scenarios
